@@ -7,7 +7,7 @@ type
     ftDirectory, ftFile, ftSymlink, ftExecutable
   
   OperationMode* = enum
-    omNormal, omCopy, omMove, omDelete, omSearch
+    omNormal, omCopy, omMove, omDelete
   
   FileItem* = object
     name*: string
@@ -38,6 +38,7 @@ type
     operationMode*: OperationMode
     sourceFile*: string  # For copy/move operations
     searchQuery*: string  # Current search query
+    pendingKey*: char     # Buffered key from escape sequences
 
 const
   VERSION* = "0.1.0"

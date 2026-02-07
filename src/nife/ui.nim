@@ -104,10 +104,11 @@ proc drawStatusBar*(fm: FileManager) =
     statusText &= " | MOVE MODE"
   of omDelete:
     statusText &= " | DELETE MODE"
-  of omSearch:
-    statusText &= " | SEARCH MODE - Type to search, ESC to exit"
   else:
     discard
+
+  if fm.currentPanel.isSearchMode:
+    statusText &= " | SEARCH MODE - Type to search, ESC to exit"
   
   if fm.statusMessage.len > 0:
     statusText &= " | " & fm.statusMessage

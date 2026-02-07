@@ -5,6 +5,8 @@
 
 import os
 import terminal
+when defined(posix):
+  import posix
 import nife/types
 import nife/file_utils
 import nife/ui
@@ -25,25 +27,43 @@ proc initFileManager*(): FileManager =
     statusMessage: "",
     operationMode: omNormal,
     sourceFile: "",
-    searchQuery: ""
+    searchQuery: "",
+    pendingKey: '\0'
   )
   
   result.currentPanel = result.leftPanel.addr
 
   ## Process the user input. Return false if it quits
+proc inputAvailable(): bool =
+  when defined(posix):
+    var readSet: TFdSet
+    FD_ZERO(readSet)
+    FD_SET(STDIN_FILENO, readSet)
+    var timeout: Timeval
+    timeout.tv_sec = Time(0)
+    timeout.tv_usec = Suseconds(0)
+    let ready = select(STDIN_FILENO + 1, readSet.addr, nil, nil, timeout.addr)
+    if ready > 0 and FD_ISSET(STDIN_FILENO, readSet) != 0:
+      return true
+  return false
+
 proc processInput*(fm: var FileManager): bool =
-  let ch = getch()
+  var ch: char
+  if fm.pendingKey != '\0':
+    ch = fm.pendingKey
+    fm.pendingKey = '\0'
+  else:
+    ch = getch()
   
   # Clear any previous status message
   fm.statusMessage = ""
   
   # Handle search input first (if in search mode)
-  if fm.operationMode == omSearch:
+  if fm.currentPanel.isSearchMode:
     case ch:
     of '\x1b': # Escape - could be exit or arrow keys
       # For simplicity, just exit search mode on escape
       exitSearchMode(fm.currentPanel[])
-      fm.operationMode = omNormal
       fm.searchQuery = ""
       fm.statusMessage = "Search cancelled"
       return true
@@ -59,7 +79,6 @@ proc processInput*(fm: var FileManager): bool =
           # Store the selected file path before exiting search mode
           let targetPath = selectedFile.path
           exitSearchMode(fm.currentPanel[])
-          fm.operationMode = omNormal
           fm.searchQuery = ""
           # Manually navigate to the selected directory
           fm.currentPanel.path = targetPath
@@ -82,7 +101,6 @@ proc processInput*(fm: var FileManager): bool =
           # Store the selected file path before exiting search mode
           let targetPath = selectedFile.path
           exitSearchMode(fm.currentPanel[])
-          fm.operationMode = omNormal
           fm.searchQuery = ""
           # Manually navigate to the selected directory
           fm.currentPanel.path = targetPath
@@ -94,7 +112,6 @@ proc processInput*(fm: var FileManager): bool =
       return true
     of 'h': # Left arrow alternative - go to parent
       exitSearchMode(fm.currentPanel[])
-      fm.operationMode = omNormal
       fm.searchQuery = ""
       goToParent(fm.currentPanel[])
       return true
@@ -119,30 +136,39 @@ proc processInput*(fm: var FileManager): bool =
       else:
         openFile(file.path)
   of '\x1b': # Escape sequence (arrow keys) or cancel operation
-    # First check if we're in an operation mode
-    if fm.operationMode != omNormal:
-      fm.operationMode = omNormal
-      fm.sourceFile = ""
-      fm.statusMessage = "Operation cancelled"
-    else:
-      # Handle arrow keys
-      if getch() == '[':
-        case getch():
-        of 'A': # Up arrow
-          moveUp(fm.currentPanel[])
-        of 'B': # Down arrow
-          moveDown(fm.currentPanel[])
-        of 'C': # Right arrow
-          if fm.currentPanel.selectedIndex < fm.currentPanel.files.len:
-            let file = fm.currentPanel.files[fm.currentPanel.selectedIndex]
-            if file.fileType == ftDirectory:
-              enterDirectory(fm.currentPanel[])
-            else:
-              openFile(file.path)
-        of 'D': # Left arrow
-          goToParent(fm.currentPanel[])
+    var handledEscape = false
+    for attempt in 0..2:
+      if inputAvailable():
+        let nextCh = getch()
+        if nextCh == '[':
+          handledEscape = true
+          let arrowKey = getch()
+          case arrowKey:
+          of 'A': # Up arrow
+            moveUp(fm.currentPanel[])
+          of 'B': # Down arrow
+            moveDown(fm.currentPanel[])
+          of 'C': # Right arrow
+            if fm.currentPanel.selectedIndex < fm.currentPanel.files.len:
+              let file = fm.currentPanel.files[fm.currentPanel.selectedIndex]
+              if file.fileType == ftDirectory:
+                enterDirectory(fm.currentPanel[])
+              else:
+                openFile(file.path)
+          of 'D': # Left arrow
+            goToParent(fm.currentPanel[])
+          else:
+            discard
         else:
-          discard
+          fm.pendingKey = nextCh
+        break
+      else:
+        sleep(1)
+    if not handledEscape:
+      if fm.operationMode != omNormal:
+        fm.operationMode = omNormal
+        fm.sourceFile = ""
+        fm.statusMessage = "Operation cancelled"
   of 'j':
     moveDown(fm.currentPanel[])
   of 'k':
@@ -218,8 +244,7 @@ proc processInput*(fm: var FileManager): bool =
         else:
           fm.statusMessage = "Delete failed!"
   of '/': # Search
-    if fm.operationMode == omNormal:
-      fm.operationMode = omSearch
+    if not fm.currentPanel.isSearchMode:
       enterSearchMode(fm.currentPanel[])
       fm.searchQuery = ""
       fm.statusMessage = "Search mode: Type to search, ESC to exit"
