@@ -13,6 +13,13 @@ installExt    = @["nim"]
 
 requires "nim >= 1.6.0"
 
+task test, "Run file operation and confirmation tests":
+  exec "nim c -r --nimcache:nimcache/tests --out:bin/test_file_operations tests/test_file_operations.nim"
+
+task testUi, "Run terminal UI regression tests (requires Python 3)":
+  exec "nim c --nimcache:nimcache/build --out:bin/nife src/nife.nim"
+  exec "python3 tests/test_terminal_ui.py"
+
 # Make nimble install put binary in system-wide location
 after install:
   exec "sudo cp ~/.nimble/bin/nife /usr/local/bin/"

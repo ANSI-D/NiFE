@@ -8,6 +8,8 @@ type
   
   OperationMode* = enum
     omNormal, omCopy, omMove, omDelete
+
+  FileOperationResult* = tuple[success: bool, message: string]
   
   FileItem* = object
     name*: string
@@ -59,11 +61,17 @@ Keybindings:
   Enter           - Open file with default application
   Space           - Preview file content
 
+Opening files asks for confirmation; press y to open, any other key to cancel.
+
 File Operations:
   c               - Copy file/directory
   x               - Cut (move) file/directory
   v               - Paste file/directory
-  d               - Delete file/directory
+  d               - Permanently delete file/directory (asks for confirmation)
   /               - Search files
   Escape          - Cancel operation / Exit search
+
+Select with c/x, navigate or switch panels, then paste with v.
+Overwriting requires confirmation; directories are handled recursively.
+Symbolic links are handled as links, without changing their targets.
 """

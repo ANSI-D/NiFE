@@ -10,16 +10,17 @@ when defined(posix):
 import nife/types
 import nife/file_utils
 import nife/ui
+import nife/terminal_input
 
 ## Initialize the file manager (with default settings, might create a config file later)
-proc initFileManager*(): FileManager =
+proc initFileManager*(fm: var FileManager) =
   
   let (termWidth, termHeight) = terminalSize()
   let currentDir = getCurrentDir()
   let panelWidth = termWidth div 2
   let panelHeight = termHeight - 1
   
-  result = FileManager(
+  fm = FileManager(
     leftPanel: initPanel(currentDir, panelWidth, panelHeight),
     rightPanel: initPanel(currentDir, panelWidth, panelHeight),
     terminalWidth: termWidth,
@@ -31,7 +32,9 @@ proc initFileManager*(): FileManager =
     pendingKey: '\0'
   )
   
-  result.currentPanel = result.leftPanel.addr
+  # Bind only after the manager is in its final location. Returning an object
+  # containing a pointer to its own panel would leave a dangling pointer.
+  fm.currentPanel = fm.leftPanel.addr
 
   ## Process the user input. Return false if it quits
 proc inputAvailable(): bool =
@@ -53,7 +56,7 @@ proc processInput*(fm: var FileManager): bool =
     ch = fm.pendingKey
     fm.pendingKey = '\0'
   else:
-    ch = getch()
+    ch = readKey()
   
   # Clear any previous status message
   fm.statusMessage = ""
@@ -75,7 +78,7 @@ proc processInput*(fm: var FileManager): bool =
     of '\r', '\n': # Enter - open selected file/directory
       if fm.currentPanel.selectedIndex < fm.currentPanel.files.len:
         let selectedFile = fm.currentPanel.files[fm.currentPanel.selectedIndex]
-        if selectedFile.fileType == ftDirectory:
+        if dirExists(selectedFile.path):
           # Store the selected file path before exiting search mode
           let targetPath = selectedFile.path
           exitSearchMode(fm.currentPanel[])
@@ -97,7 +100,7 @@ proc processInput*(fm: var FileManager): bool =
     of 'l': # Right arrow alternative - open file/directory
       if fm.currentPanel.selectedIndex < fm.currentPanel.files.len:
         let selectedFile = fm.currentPanel.files[fm.currentPanel.selectedIndex]
-        if selectedFile.fileType == ftDirectory:
+        if dirExists(selectedFile.path):
           # Store the selected file path before exiting search mode
           let targetPath = selectedFile.path
           exitSearchMode(fm.currentPanel[])
@@ -128,10 +131,10 @@ proc processInput*(fm: var FileManager): bool =
     return false
   of 'h':
     goToParent(fm.currentPanel[])
-  of 'l':
+  of 'l', '\r', '\n':
     if fm.currentPanel.selectedIndex < fm.currentPanel.files.len:
       let file = fm.currentPanel.files[fm.currentPanel.selectedIndex]
-      if file.fileType == ftDirectory:
+      if dirExists(file.path):
         enterDirectory(fm.currentPanel[])
       else:
         openFile(file.path)
@@ -139,10 +142,10 @@ proc processInput*(fm: var FileManager): bool =
     var handledEscape = false
     for attempt in 0..2:
       if inputAvailable():
-        let nextCh = getch()
+        let nextCh = readKey()
         if nextCh == '[':
           handledEscape = true
-          let arrowKey = getch()
+          let arrowKey = readKey()
           case arrowKey:
           of 'A': # Up arrow
             moveUp(fm.currentPanel[])
@@ -151,7 +154,7 @@ proc processInput*(fm: var FileManager): bool =
           of 'C': # Right arrow
             if fm.currentPanel.selectedIndex < fm.currentPanel.files.len:
               let file = fm.currentPanel.files[fm.currentPanel.selectedIndex]
-              if file.fileType == ftDirectory:
+              if dirExists(file.path):
                 enterDirectory(fm.currentPanel[])
               else:
                 openFile(file.path)
@@ -209,40 +212,49 @@ proc processInput*(fm: var FileManager): bool =
       let fileName = extractFilename(fm.sourceFile)
       let destPath = fm.currentPanel.path / fileName
       
-      if fileExists(destPath) or dirExists(destPath):
-        if confirmAction("Destination exists. Overwrite?"):
-          discard deleteFileOrDir(destPath)
-        else:
-          fm.operationMode = omNormal
-          fm.sourceFile = ""
+      let problem = validateTransfer(fm.sourceFile, destPath)
+      if problem.len > 0:
+        fm.statusMessage = problem
+        return true
+
+      let overwrite = pathExists(destPath)
+      if overwrite:
+        if not confirmAction("Replace " & destPath & "? Existing contents will be deleted."):
           fm.statusMessage = "Operation cancelled"
           return true
       
-      var success = false
+      var outcome: FileOperationResult
       if fm.operationMode == omCopy:
-        success = copyFileOrDir(fm.sourceFile, destPath)
-        if success:
+        outcome = copyFileOrDir(fm.sourceFile, destPath, overwrite)
+        if outcome.success:
           fm.statusMessage = "Copied: " & fileName
       else: # omMove
-        success = moveFileOrDir(fm.sourceFile, destPath)
-        if success:
+        outcome = moveFileOrDir(fm.sourceFile, destPath, overwrite)
+        if outcome.success:
           fm.statusMessage = "Moved: " & fileName
       
-      if not success:
-        fm.statusMessage = "Operation failed!"
+      if not outcome.success:
+        fm.statusMessage = "Operation failed: " & outcome.message
+      else:
+        fm.operationMode = omNormal
+        fm.sourceFile = ""
       
-      fm.operationMode = omNormal
-      fm.sourceFile = ""
-      updatePanel(fm.currentPanel[])
+      refreshPanels(fm)
   of 'd': # Delete file
     if fm.currentPanel.selectedIndex < fm.currentPanel.files.len:
       let file = fm.currentPanel.files[fm.currentPanel.selectedIndex]
-      if confirmAction("Delete " & file.name & "?"):
-        if deleteFileOrDir(file.path):
+      if confirmAction("Permanently delete " & file.name & "? Directories are deleted recursively."):
+        let outcome = deleteFileOrDir(file.path)
+        if outcome.success:
           fm.statusMessage = "Deleted: " & file.name
-          updatePanel(fm.currentPanel[])
+          if fm.sourceFile.len > 0 and not pathExists(fm.sourceFile):
+            fm.operationMode = omNormal
+            fm.sourceFile = ""
         else:
-          fm.statusMessage = "Delete failed!"
+          fm.statusMessage = "Delete failed: " & outcome.message
+        refreshPanels(fm)
+      else:
+        fm.statusMessage = "Delete cancelled"
   of '/': # Search
     if not fm.currentPanel.isSearchMode:
       enterSearchMode(fm.currentPanel[])
@@ -259,7 +271,8 @@ proc main() =
   hideCursor()
   defer: showCursor()
   
-  var fm = initFileManager()
+  var fm: FileManager
+  initFileManager(fm)
   
   while true:
     draw(fm)
