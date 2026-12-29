@@ -11,6 +11,7 @@ import std/tempfiles
 from std/unicode import runes, toUTF8
 when defined(posix):
   import std/termios
+  from std/posix import Mode, Stat, chmod, lstat, S_ISLNK
 import ./types
 import ./terminal_input
 
@@ -122,11 +123,10 @@ proc initPanel*(path: string, width, height: int): Panel =
   )
   updatePanel(result)
 
-proc confirmationText*(message: string, width: int): string =
-  ## Keep the choices visible and leave the last column unused to avoid wrap.
+proc promptText(message, suffix: string, width: int): string =
+  ## Keep the suffix visible and leave the last column unused to avoid wrap.
   ## A UTF-8 byte budget is conservative for wide and combining characters.
   let available = max(0, width - 1)
-  let suffix = " (y/n): "
   if available < suffix.len:
     return suffix[0..<available]
   var safeMessage = ""
@@ -150,16 +150,24 @@ proc confirmationText*(message: string, width: int): string =
     result = safeMessage
   result.add(suffix)
 
-proc confirmAction*(message: string): bool =
-  ## Ask on the status line without clearing either panel.
-  let (width, height) = terminalSize()
+proc confirmationText*(message: string, width: int): string =
+  ## Format a yes/no question, shortening it to keep the choices visible.
+  promptText(message, " (y/n): ", width)
+
+proc drawPrompt(text: string, height: int) =
+  ## Draw on the status line without clearing either panel.
   resetAttributes()
   setCursorPos(0, max(0, height - 1))
   eraseLine()
   setBackgroundColor(bgYellow)
   setForegroundColor(fgBlack)
-  stdout.write(confirmationText(message, width))
+  stdout.write(text)
   stdout.flushFile()
+
+proc confirmAction*(message: string): bool =
+  ## Ask on the status line without clearing either panel.
+  let (width, height) = terminalSize()
+  drawPrompt(confirmationText(message, width), height)
   defer:
     resetAttributes()
     stdout.flushFile()
@@ -387,6 +395,74 @@ proc copyFileOrDir*(srcPath, destPath: string, overwrite = false): FileOperation
 
 proc moveFileOrDir*(srcPath, destPath: string, overwrite = false): FileOperationResult =
   transferPath(srcPath, destPath, move = true, overwrite = overwrite)
+
+## Permission editing
+
+proc formatMode*(mode: int): string =
+  ## Format permission bits like "rwxr-xr-x 755", including special bits.
+  var symbols = "rwxrwxrwx"
+  for i in 0..8:
+    if (mode and (1 shl (8 - i))) == 0:
+      symbols[i] = '-'
+  for (bit, index, letter) in [(0o4000, 2, 's'), (0o2000, 5, 's'), (0o1000, 8, 't')]:
+    if (mode and bit) != 0:
+      symbols[index] = if symbols[index] == 'x': letter else: letter.toUpperAscii()
+  symbols & " " & toOct(mode, if mode > 0o777: 4 else: 3)
+
+proc getMode*(path: string): int =
+  ## Read all permission bits. Links are rejected because chmod follows them.
+  when defined(posix):
+    var info: Stat
+    if lstat(path.cstring, info) != 0:
+      raiseOSError(osLastError())
+    if S_ISLNK(info.st_mode):
+      raise newException(OSError, "Symbolic links have no permissions of their own")
+    result = int(info.st_mode) and 0o7777
+  else:
+    raise newException(OSError, "Permission editing is not supported on this platform")
+
+proc setMode*(path, octal: string): FileOperationResult =
+  ## Apply three or four octal digits. Three digits keep the special bits.
+  if octal.len notin 3..4 or not octal.allCharsInSet({'0'..'7'}):
+    return (false, "Mode must be three or four octal digits")
+  try:
+    let current = getMode(path)
+    when defined(posix):
+      var mode = parseOctInt(octal)
+      if octal.len == 3:
+        mode = mode or (current and 0o7000)
+      if chmod(path.cstring, Mode(mode)) != 0:
+        raiseOSError(osLastError())
+    result = (true, "")
+  except OSError as error:
+    result = (false, error.msg)
+
+proc promptMode*(name: string, current: int): string =
+  ## Read an octal mode on the status line. An empty result means cancelled.
+  defer:
+    resetAttributes()
+    stdout.flushFile()
+  while true:
+    let (width, height) = terminalSize()
+    var suffix = " [" & formatMode(current) & "] New mode: " & result & "_"
+    if suffix.len >= width:
+      suffix = " Mode: " & result & "_"
+    drawPrompt(promptText("Permissions: " & name, suffix, width), height)
+    let ch = readKey()
+    case ch
+    of '0'..'7':
+      if result.len < 4:
+        result.add(ch)
+    of '\b', '\x7f':
+      if result.len > 0:
+        result.setLen(result.len - 1)
+    of '\r', '\n':
+      if result.len in [0, 3, 4]:
+        return
+    of '\x1b', '\x03':
+      return ""
+    else:
+      discard
 
 proc getUserInput*(prompt: string): string =
   ## Get user input with a prompt

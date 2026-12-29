@@ -68,6 +68,7 @@ File Operations:
   x               - Cut (move) file/directory
   v               - Paste file/directory
   d               - Permanently delete file/directory (asks for confirmation)
+  p               - Edit permissions (octal, e.g. 644 or 755)
   /               - Search files
   Escape          - Cancel operation / Exit search
 

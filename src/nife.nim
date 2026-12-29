@@ -255,6 +255,22 @@ proc processInput*(fm: var FileManager): bool =
         refreshPanels(fm)
       else:
         fm.statusMessage = "Delete cancelled"
+  of 'p': # Edit permissions
+    if fm.currentPanel.selectedIndex < fm.currentPanel.files.len:
+      let file = fm.currentPanel.files[fm.currentPanel.selectedIndex]
+      try:
+        let octal = promptMode(file.name, getMode(file.path))
+        if octal.len == 0:
+          fm.statusMessage = "Permission change cancelled"
+        else:
+          let outcome = setMode(file.path, octal)
+          if outcome.success:
+            fm.statusMessage = "Permissions: " & formatMode(getMode(file.path))
+          else:
+            fm.statusMessage = "Permission change failed: " & outcome.message
+          refreshPanels(fm)
+      except OSError as error:
+        fm.statusMessage = "Cannot edit permissions: " & error.msg
   of '/': # Search
     if not fm.currentPanel.isSearchMode:
       enterSearchMode(fm.currentPanel[])

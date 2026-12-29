@@ -7,6 +7,7 @@ A terminal file manager for Linux and macOS, inspired by Ranger FM and written i
 - **Dual panes** — Navigate two directories independently and switch between them with `Tab`.
 - **Vim-style navigation** — Use `h`, `j`, `k`, `l`, arrow keys, and shortcuts for the first and last entries.
 - **File operations** — Copy, move, and permanently delete files, directories, and symbolic links. Directories are handled recursively.
+- **Permission editing** — Change a file or directory's mode by typing it in octal, such as `644` or `755`.
 - **Transfer checks** — Reject transfers onto the source itself, into its own descendants, or over an ancestor containing the source. Existing destinations require confirmation before replacement.
 - **Directory search** — Filter the active directory by filename with case-insensitive substring matching.
 - **File opening** — Confirm before launching the system's default application. Terminal viewers take control until they exit, then NiFE restores its display and terminal settings.
@@ -127,6 +128,7 @@ File: projects | Files: 4 | Press ? for help
 | `x` | Select the current entry to move |
 | `v` | Paste into the active panel's directory |
 | `d` | Confirm permanently deleting the selected entry |
+| `p` | Edit the selected entry's permissions |
 | `Esc` | Cancel the pending copy or move |
 | `?` | Show help |
 | `q` | Quit |
@@ -168,6 +170,23 @@ links without modifying their targets. Links to directories remain navigable.
 Recursive copies preserve file and directory permission bits. Operations
 report filesystem errors in the bottom bar and respect your user's permissions.
 
+### Editing permissions
+
+Select a file or directory and press `p`. The bottom bar shows its current
+permissions and asks for a new octal mode:
+
+```text
+Permissions: script.sh [rw-r--r-- 644] New mode: 755_
+```
+
+Type three or four octal digits and press `Enter` to apply them. `Esc`, or
+`Enter` with nothing typed, cancels. Three digits leave the setuid, setgid, and
+sticky bits unchanged; use four digits to set or clear them, such as `0755`.
+
+Changes apply only to the selected entry, not to a directory's contents.
+Symbolic links are rejected, because changing their mode would change the
+target instead.
+
 ### Searching
 
 Press `/` to filter filenames in the active directory as you type. Matching
@@ -195,7 +214,7 @@ Executable entries and symbolic links are currently excluded from preview.
 
 Preview is basic text output: there is no image preview or binary-safe renderer,
 and the file is read into memory. File operations act on one selected entry at
-a time. Permission editing and a dedicated rename command are not implemented.
+a time. A dedicated rename command is not implemented.
 
 For directories with many entries, scanning may take longer. Use `R` to
 rescan changes made outside NiFE. After resizing the terminal, the next redraw
@@ -241,7 +260,7 @@ the directory permission bits used by that test.
 - [x] Confirm opening, overwriting, and deleting in the bottom bar
 - [x] Restore the terminal after external viewers exit
 - [ ] Image previews and better handling of binary files
-- [ ] File permission editing
+- [x] File permission editing
 
 ## License
 

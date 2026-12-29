@@ -10,6 +10,15 @@ import ./types
 import ./file_utils
 import ./terminal_input
 
+proc shorten*(text: string, width: int): string =
+  ## Fit text into width, using an ellipsis only when there is room for one.
+  if text.len <= width:
+    text
+  elif width <= 3:
+    text[0..<max(0, width)]
+  else:
+    text[0..<width - 3] & "..."
+
 ## Draw a file panel at the specified position
 
 proc drawPanel*(panel: Panel, x, y: int, isActive: bool) =
@@ -22,12 +31,12 @@ proc drawPanel*(panel: Panel, x, y: int, isActive: bool) =
   
   # Draw path header
   setCursorPos(x, y + 1)
-  let pathDisplay = if panel.isSearchMode:
-    "Search: " & panel.searchQuery
-  elif panel.path.len > panel.width - 4:
-    "..." & panel.path[^(panel.width - 7)..^1]
+  let header = if panel.isSearchMode: "Search: " & panel.searchQuery else: panel.path
+  # Keep the end visible: the current directory, or the text being typed.
+  let pathDisplay = if header.len > panel.width - 4:
+    "..." & header[^(panel.width - 7)..^1]
   else:
-    panel.path
+    header
   stdout.write("│ " & pathDisplay & " ".repeat(panel.width - pathDisplay.len - 3) & "│")
   
   # Draw separator
@@ -63,10 +72,7 @@ proc drawPanel*(panel: Panel, x, y: int, isActive: bool) =
       # Format file name and size
       let sizeStr = if file.fileType == ftDirectory: "<DIR>" else: formatFileSize(file.size)
       let maxNameLen = panel.width - sizeStr.len - 5
-      let displayName = if file.name.len > maxNameLen:
-        file.name[0..<maxNameLen-3] & "..."
-      else:
-        file.name
+      let displayName = shorten(file.name, maxNameLen)
       
       let line = "│ " & displayName & " ".repeat(panel.width - displayName.len - sizeStr.len - 4) & sizeStr & "│"
       stdout.write(line)
