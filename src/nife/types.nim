@@ -44,7 +44,7 @@ type
     pendingKey*: char     # Buffered key from escape sequences
 
 const
-  VERSION* = "0.1.0"
+  VERSION* = "0.2.0"
   HELP_TEXT* = """
 NiFE - Nim File Explorer v""" & VERSION & """
 
