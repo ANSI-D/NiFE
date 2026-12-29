@@ -34,6 +34,7 @@ type
     leftPanel*: Panel
     rightPanel*: Panel
     currentPanel*: ptr Panel
+    dualPane*: bool       # Show both panels instead of only the active one
     terminalWidth*: int
     terminalHeight*: int
     statusMessage*: string
@@ -52,7 +53,8 @@ Keybindings:
   l, Right Arrow  - Enter directory / Open file
   j, Down Arrow   - Move down
   k, Up Arrow     - Move up
-  Tab             - Switch between panels
+  t               - Toggle one or two panels
+  Tab             - Switch between panels (two-panel view)
   g               - Go to top
   G               - Go to bottom
   R               - Refresh current directory

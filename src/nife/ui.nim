@@ -74,7 +74,7 @@ proc drawPanel*(panel: Panel, x, y: int, isActive: bool) =
       let maxNameLen = panel.width - sizeStr.len - 5
       let displayName = shorten(file.name, maxNameLen)
       
-      let line = "│ " & displayName & " ".repeat(panel.width - displayName.len - sizeStr.len - 4) & sizeStr & "│"
+      let line = "│ " & displayName & " ".repeat(panel.width - displayName.len - sizeStr.len - 3) & sizeStr & "│"
       stdout.write(line)
       
       # Reset colors
@@ -148,7 +148,7 @@ proc draw*(fm: var FileManager) =
     stdout.flushFile()
     return
   
-  let panelWidth = fm.terminalWidth div 2
+  let panelWidth = if fm.dualPane: fm.terminalWidth div 2 else: fm.terminalWidth
   let panelHeight = fm.terminalHeight - 1  # Leave space for status bar
   
   # Update panel dimensions
@@ -158,9 +158,12 @@ proc draw*(fm: var FileManager) =
   fm.rightPanel.height = panelHeight
   
   # Draw panels
-  let isLeftActive = fm.currentPanel == fm.leftPanel.addr
-  drawPanel(fm.leftPanel, 0, 0, isLeftActive)
-  drawPanel(fm.rightPanel, panelWidth, 0, not isLeftActive)
+  if fm.dualPane:
+    let isLeftActive = fm.currentPanel == fm.leftPanel.addr
+    drawPanel(fm.leftPanel, 0, 0, isLeftActive)
+    drawPanel(fm.rightPanel, panelWidth, 0, not isLeftActive)
+  else:
+    drawPanel(fm.currentPanel[], 0, 0, true)
   
   # Draw status bar
   drawStatusBar(fm)

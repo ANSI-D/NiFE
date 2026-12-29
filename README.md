@@ -1,17 +1,23 @@
-# 🔪 NiFE - Nim File Explorer
+<p>
+  <img src="nife-icon.png" alt="NiFE icon" width="160">
+</p>
+
+# NiFE - Nim File Explorer
 
 A terminal file manager for Linux and macOS, inspired by Ranger FM and written in Nim.
 
+![NiFE showing the /sys directory in the single-panel view](screen.png)
+
 ## Features
 
-- **Dual panes** — Navigate two directories independently and switch between them with `Tab`.
+- **Single or dual panes** — Start with one full-width panel. Press `t` to show two, navigate them independently, and switch between them with `Tab`.
 - **Vim-style navigation** — Use `h`, `j`, `k`, `l`, arrow keys, and shortcuts for the first and last entries.
 - **File operations** — Copy, move, and permanently delete files, directories, and symbolic links. Directories are handled recursively.
 - **Permission editing** — Change a file or directory's mode by typing it in octal, such as `644` or `755`.
 - **Transfer checks** — Reject transfers onto the source itself, into its own descendants, or over an ancestor containing the source. Existing destinations require confirmation before replacement.
 - **Directory search** — Filter the active directory by filename with case-insensitive substring matching.
 - **File opening** — Confirm before launching the system's default application. Terminal viewers take control until they exit, then NiFE restores its display and terminal settings.
-- **Inline confirmations** — Opening, overwriting, and deleting use the bottom bar while both panels remain visible. Long prompts are shortened to keep the choices visible.
+- **Inline confirmations** — Opening, overwriting, and deleting use the bottom bar while the file list remains visible. Long prompts are shortened to keep the choices visible.
 - **Basic text preview** — Press `Space` to preview an ordinary file inside the terminal.
 - **File information** — Colored directories, executables, and symbolic links, plus file sizes. Hidden entries are included, with directories sorted first and names sorted alphabetically without regard to ASCII case.
 - **Panel refresh** — Both panels refresh after file operations; `R` refreshes the active directory manually. Terminal dimensions are checked on redraw.
@@ -23,7 +29,6 @@ A terminal file manager for Linux and macOS, inspired by Ranger FM and written i
 - Nim **1.6.0 or newer**, Nimble, and a C compiler such as GCC or Clang.
 - Git to clone the repository.
 - `xdg-open` on Linux, or the built-in `open` command on macOS, to launch files with their default applications.
-- Python 3.9 or newer only if you want to run the terminal UI tests.
 
 ## Build and install
 
@@ -92,22 +97,42 @@ cd ~/Documents
 nife
 ```
 
-Both panels initially show the current working directory. For a local build,
-launch the repository's `bin/nife` executable instead. Press `?` for help
-and `q` to quit when in normal mode.
+NiFE starts with one panel showing the current working directory. Press `t` to
+show a second panel, and `t` again to return to only the active one. The hidden
+panel keeps its directory for the next time you show it. NiFE always starts in
+the single-panel view.
+
+For a local build, launch the repository's `bin/nife` executable instead. Press
+`?` for help and `q` to quit when in normal mode.
 
 ### Interface example
+
+NiFE starts in the single-panel view:
+
+```text
+┌────────────────────────────────────────────────────────────────────────────┐
+│ /home/user/documents                                                       │
+├────────────────────────────────────────────────────────────────────────────┤
+│ backup                                                                <DIR>│
+│ projects                                                              <DIR>│
+│ notes.txt                                                                2K│
+│ readme.md                                                                4K│
+└────────────────────────────────────────────────────────────────────────────┘
+File: backup | Files: 4 | Press ? for help
+```
+
+Press `t` for the two-panel view:
 
 ```text
 ┌─────────────────────────────────────┐┌─────────────────────────────────────┐
 │ /home/user/documents                ││ /home/user/documents/projects       │
 ├─────────────────────────────────────┤├─────────────────────────────────────┤
-│ backup                       <DIR>  ││ nife                         <DIR>  │
-│ projects                     <DIR>  ││ config.nim                     1K   │
-│ notes.txt                      2K   ││ main.nim                       5K   │
-│ readme.md                      4K   ││ utils.nim                      3K   │
+│ backup                         <DIR>││ nife                           <DIR>│
+│ projects                       <DIR>││ config.nim                        1K│
+│ notes.txt                         2K││ main.nim                          5K│
+│ readme.md                         4K││ utils.nim                         3K│
 └─────────────────────────────────────┘└─────────────────────────────────────┘
-File: projects | Files: 4 | Press ? for help
+File: backup | Files: 4 | Press ? for help
 ```
 
 ### Normal-mode keys
@@ -118,7 +143,8 @@ File: projects | Files: 4 | Press ? for help
 | `l`, `→`, `Enter` | Enter the selected directory, or confirm opening the selected file |
 | `j`, `↓` | Move down |
 | `k`, `↑` | Move up |
-| `Tab` | Switch panels |
+| `t` | Toggle between one and two panels |
+| `Tab` | Switch panels in the two-panel view |
 | `g` | Select the first entry |
 | `G` | Select the last entry |
 | `R` | Refresh the active directory |
@@ -145,7 +171,7 @@ Press `y` or `Y` to confirm. Any other key, including `n`, `Enter`, or `Esc`,
 cancels. The same confirmation rules apply to overwriting and deleting.
 Directory navigation does not require confirmation.
 
-The prompt occupies the bottom bar without clearing the panels. After you
+The prompt occupies the bottom bar without clearing the file list. After you
 approve opening a file, NiFE waits for the launcher to return. If it runs a
 terminal viewer, exit that viewer to return to NiFE. Desktop applications may
 continue running after their launcher returns.
@@ -153,7 +179,7 @@ continue running after their launcher returns.
 ### Copying, moving, and deleting
 
 1. Select an entry and press `c` to copy it or `x` to move it.
-2. Navigate to the destination directory, or press `Tab` to use the other panel.
+2. Navigate to the destination directory, or use the other panel (`t` to show it, `Tab` to switch).
 3. Press `v` to paste using the source entry's name.
 4. If that name already exists, confirm replacement. Existing directories are replaced, including their contents; they are not merged.
 
@@ -204,12 +230,12 @@ is by case-insensitive substring; search does not recurse into subdirectories.
 The `h`, `j`, `k`, and `l` keys are reserved for navigation even while searching,
 so they cannot currently be typed into a query. Arrow keys are not supported
 in search mode. Exit search before using normal-mode actions such as file
-operations, panel switching, preview, or quitting.
+operations, changing the panel view, switching panels, preview, or quitting.
 
 ### Preview and current limits
 
 `Space` previews ordinary files and waits for a key before returning to the
-panels. Lines and the visible content are shortened to fit the terminal.
+file list. Lines and the visible content are shortened to fit the terminal.
 Executable entries and symbolic links are currently excluded from preview.
 
 Preview is basic text output: there is no image preview or binary-safe renderer,
@@ -229,29 +255,7 @@ uses the new dimensions.
 | [src/nife/file_utils.nim](src/nife/file_utils.nim) | Directory listings, navigation, search, file operations, confirmations, and file launching |
 | [src/nife/ui.nim](src/nife/ui.nim) | Panels, status bar, redraws, help, and text preview |
 | [src/nife/terminal_input.nim](src/nife/terminal_input.nim) | Terminal key reading and input-mode restoration without discarding queued keys |
-| [nife.nimble](nife.nimble) | Package metadata, build settings, install hooks, and test tasks |
-| [tests/test_file_operations.nim](tests/test_file_operations.nim) | File operation, panel state, and confirmation formatting tests |
-| [tests/test_terminal_ui.py](tests/test_terminal_ui.py) | Terminal UI regression tests using pseudo-terminals and stub file launchers |
-
-## Tests
-
-Run the Nim regression suite:
-
-```bash
-nimble test
-```
-
-Run the terminal UI suite, which builds `bin/nife` and requires Python 3.9 or newer:
-
-```bash
-nimble testUi
-```
-
-The suites cover recursive file operations, symbolic links, overwrite checks,
-panel refresh, confirmation formatting, cancellation, queued responses,
-terminal viewer handoff, and terminal restoration after a resize. The
-permission-denied copy test is skipped when run as root, which can bypass
-the directory permission bits used by that test.
+| [nife.nimble](nife.nimble) | Package metadata, build settings, and install hooks |
 
 ## Roadmap
 

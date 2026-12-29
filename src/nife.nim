@@ -181,10 +181,14 @@ proc processInput*(fm: var FileManager): bool =
   of 'G':
     moveToBottom(fm.currentPanel[])
   of '\t': # Tab
-    if fm.currentPanel == fm.leftPanel.addr:
+    if not fm.dualPane:
+      fm.statusMessage = "Press t to show two panels"
+    elif fm.currentPanel == fm.leftPanel.addr:
       fm.currentPanel = fm.rightPanel.addr
     else:
       fm.currentPanel = fm.leftPanel.addr
+  of 't': # Toggle single/dual panel view
+    fm.dualPane = not fm.dualPane
   of 'R':
     updatePanel(fm.currentPanel[])
     fm.statusMessage = "Directory refreshed"
